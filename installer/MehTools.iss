@@ -1,7 +1,7 @@
 ; Inno Setup 6 script for Meh Tools.
 ; Publish the self-contained app first, then compile this script:
 ;   dotnet publish src/JamesTools/JamesTools.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -o artifacts/publish
-;   iscc /DAppVersion=1.0.0 installer/MehTools.iss
+;   iscc /DAppVersion=1.1.0 installer/MehTools.iss
 
 #define AppName "Meh Tools"
 #define AppExe "MehTools.exe"
