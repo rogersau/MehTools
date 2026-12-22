@@ -156,6 +156,7 @@ public partial class MainWindow : Window
                 cur == PerformanceSetup || cur == PerformanceNotes || cur == MarkerNoteBox ||
                 cur == RetestChangeBox || cur == PerformanceGame || cur == RecordingStorageTarget ||
                 cur == ObsWebSocketPasswordBox || cur == ObsRememberPasswordBox ||
+                cur == CleanupPreviewGrid || cur == CleanupOperationDetails ||
                 cur == ActivityList)
                 return true;
             if (cur is Expander) return true;
@@ -1159,6 +1160,14 @@ public partial class MainWindow : Window
     {
         if (_exiting) return;
         _autoSaveTimer.Stop();
+        if (_cleanupBusy)
+        {
+            // Finish any verified file operation before shutting down; cancellation stops the remaining batch.
+            if (_cleanupTask is null) return;
+            _cleanupCancellation?.Cancel();
+            try { await _cleanupTask; }
+            catch (Exception ex) { AddActivity("Recording cleanup stopped: " + ex.Message); }
+        }
         if (!await PreparePerformanceForExitAsync()) return;
         if (steamWardogsWindow is { } steam) await steam.ShutdownAsync();
         _exiting = true;

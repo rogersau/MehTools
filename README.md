@@ -1,6 +1,6 @@
 # Meh Tools
 
-A fast, lightweight Windows 10/11 gaming companion that runs quietly in your tray — automating OBS capture, NVIDIA Digital Vibrance, Windows power plans, Steam highlight clips, and AI-ready performance/stutter diagnostics with zero telemetry or accounts.
+A fast, lightweight Windows 10/11 gaming companion that runs quietly in your tray — automating OBS capture, NVIDIA Digital Vibrance, Windows power plans, Steam highlight clips, guarded recording space management, and AI-ready performance/stutter diagnostics with zero telemetry or accounts.
 
 ---
 
@@ -8,6 +8,8 @@ A fast, lightweight Windows 10/11 gaming companion that runs quietly in your tra
 
 - **OBS Capture Automation & Live Controls**
   Automatically launches your existing OBS Studio installation in **Recording**, **Replay Buffer**, or **Both** modes when a configured game starts, targets its window in your Game Capture source, optionally organizes captures by game and date, and closes OBS cleanly when you stop playing. Includes live OBS WebSocket controls and a global **Save clip** hotkey (`Ctrl+Alt+F10`).
+- **Recording Space Management & Guarded Cleanup**
+  Review disk usage for recordings referenced by Sessions under **Recording → Manage recording space**, sort numerically by size, optionally preview age/budget cleanup suggestions, and explicitly delete selected recordings with confirmation and Windows handle/identity verification. Favourites, clips, incomplete sessions, reports, read-only files, links, and files outside configured roots are protected.
 - **Steam Game Recording Highlights**
   Reads native Steam Game Recording event timelines (kills, assists, revives, etc.) to review events and export a clean MP4 highlight montage automatically after a session ends or on demand — no OBS or OCR required.
 - **NVIDIA Digital Vibrance**
@@ -67,7 +69,14 @@ dotnet publish src/JamesTools/JamesTools.csproj -c Release -r win-x64 --self-con
 Optional installer build (requires [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
 ```powershell
-iscc /DAppVersion=1.0.0 installer/MehTools.iss
+iscc /DAppVersion=1.1.0 installer/MehTools.iss
+```
+
+On Linux, the .NET 10 SDK can compile the solution with Windows targeting enabled. Portable checks can run separately; native Windows file deletion and WPF UI checks require Windows:
+
+```bash
+dotnet build JamesTools.sln -c Release -p:EnableWindowsTargeting=true
+dotnet run --project tests/JamesTools.Tests -c Release --no-build -- --filter "recording space"
 ```
 
 ---

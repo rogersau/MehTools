@@ -52,6 +52,8 @@ public sealed class SettingsStore
         settings.SteamHighlights.Normalize();
         settings.SchemaVersion = CurrentSchemaVersion;
         if (!double.IsFinite(settings.LowStorageThresholdGiB) || settings.LowStorageThresholdGiB < 0) settings.LowStorageThresholdGiB = 10;
+        if (settings.CleanupSuggestionAgeDays is < 1) settings.CleanupSuggestionAgeDays = null;
+        if (settings.CleanupSuggestionBudgetGiB is double budget && (!double.IsFinite(budget) || budget <= 0)) settings.CleanupSuggestionBudgetGiB = null;
         settings.Games ??= [];
         if (settings.Games.Any(game => game is null))
             throw new InvalidDataException("The settings file contains an empty game entry.");

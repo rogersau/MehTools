@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using JamesTools.Core.Sessions;
 
 namespace JamesTools.Core.Storage;
 
@@ -91,4 +92,126 @@ public static class RecordingFolderPlanner
             value = "_" + value;
         return value;
     }
+}
+
+public sealed record CleanupPreviewEntry(string Path, int? AgeDays, long? SizeBytes, bool Candidate, string Reason, string? GameName)
+{
+    public bool CanDelete { get; init; }
+    public RecordingFileStamp? FileStamp { get; init; }
+}
+public sealed record CleanupPreview(IReadOnlyList<CleanupPreviewEntry> Entries, long? PotentialReclaimableBytes, DateTime GeneratedUtc)
+{
+    public long KnownMediaBytes => Entries.Sum(e => e.SizeBytes ?? 0);
+    public int UnknownSizeCount => Entries.Count(e => e.SizeBytes is null);
+    public long DeletableBytes => Entries.Where(e => e.CanDelete).Sum(e => e.SizeBytes ?? 0);
+
+    public string ToText()
+    {
+        var lines = new List<string> { "Cleanup suggestions only. No files were changed. Preview can become stale; refresh to re-evaluate.", "Status\tAge days\tSize bytes\tReason\tPath" };
+        lines.AddRange(Entries.Select(e => $"{(e.Candidate ? "Suggested" : e.CanDelete ? "Available" : "Protected/excluded")}\t{e.AgeDays?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}\t{e.SizeBytes?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}\t{e.Reason}\t{e.Path}"));
+        lines.Add($"Known referenced media bytes: {KnownMediaBytes}; unknown sizes: {UnknownSizeCount}");
+        lines.Add($"Potential reclaimable bytes: {PotentialReclaimableBytes?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}");
+        return string.Join(Environment.NewLine, lines);
+    }
+}
+
+/// <summary>Builds a read-only preview from saved session attachment references; never enumerates recording folders.</summary>
+public static class CleanupPreviewBuilder
+{
+    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase) { ".mkv", ".mp4", ".mov", ".flv", ".avi", ".ts", ".m4v", ".webm" };
+
+    public static CleanupPreview Build(IEnumerable<GameSession> sessions, IEnumerable<string> recordingRoots,
+        DateTime nowUtc, int? ageLimitDays, double? budgetGiB, IRecordingFileAccess? fileAccess = null)
+    {
+        fileAccess ??= new RecordingFileAccess();
+        var roots = recordingRoots.Select(TryGetAbsolutePath).Where(p => p is not null).Select(p => Path.TrimEndingDirectorySeparator(p!))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var sessionList = sessions.ToArray();
+        var refs = new Dictionary<string, List<(GameSession Session, SessionAttachment Attachment)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sessionList)
+        foreach (var a in s.Attachments)
+        {
+            if (string.IsNullOrWhiteSpace(a.Path)) continue;
+            string path;
+            var absolutePath = TryGetAbsolutePath(a.Path);
+            if (absolutePath is null) continue;
+            path = absolutePath;
+            if (!refs.TryGetValue(path, out var list)) refs[path] = list = [];
+            list.Add((s, a));
+        }
+
+        var entries = new List<CleanupPreviewEntry>();
+        var eligible = new List<CleanupPreviewEntry>();
+        foreach (var (path, references) in refs)
+        {
+            if (references.Any(r => r.Attachment.Kind == SessionAttachmentKind.PerformanceReport)) continue;
+            var owners = references.Where(r => r.Attachment.Kind == SessionAttachmentKind.Recording).ToArray();
+            var gameName = owners.FirstOrDefault().Session?.GameName ?? references[0].Session.GameName;
+            string reason;
+            bool safe = true;
+            if (references.Any(r => r.Attachment.Kind == SessionAttachmentKind.Clip)) { reason = "Clip attachment is protected."; safe = false; }
+            else if (references.Any(r => r.Session.Favourite)) { reason = "Referenced by a favourite session."; safe = false; }
+            else if (references.Any(r => r.Session.Status != SessionStatus.Completed)) { reason = "Referenced by an active, interrupted, or otherwise incomplete session."; safe = false; }
+            else if (owners.Length == 0 || references.Any(r => r.Attachment.Kind == SessionAttachmentKind.PerformanceReport)) { reason = "Only report or unsupported attachment references exist."; safe = false; }
+            else if (!VideoExtensions.Contains(Path.GetExtension(path))) { reason = "File extension is not an allowed video type."; safe = false; }
+            else if (!IsUnderAnyRoot(path, roots)) { reason = "File is outside configured recording folders."; safe = false; }
+            else reason = "Completed recording; no protection reference found.";
+            RecordingFileStamp? stamp = null;
+            // Count protected recordings and clips too, without inspecting files outside the configured roots.
+            if (IsUnderAnyRoot(path, roots))
+            {
+                try
+                {
+                    stamp = fileAccess.Inspect(path);
+                    if (safe && ((stamp.Attributes & FileAttributes.ReadOnly) != 0 || stamp.LinkCount != 1))
+                    { reason = "Read-only recordings and files with multiple hard links are protected."; safe = false; }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                { if (safe) reason = "File is missing, unsafe or unreadable: " + ex.Message; safe = false; }
+            }
+            var ageDays = stamp is null ? (int?)null : Math.Max(0, (int)Math.Floor((nowUtc - stamp.LastWriteUtc).TotalDays));
+            var entry = new CleanupPreviewEntry(path, ageDays, stamp?.SizeBytes, false, reason, gameName)
+            { CanDelete = safe && stamp is not null, FileStamp = stamp };
+            if (safe) eligible.Add(entry); else entries.Add(entry);
+        }
+
+        var suggested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (ageLimitDays is int days && days >= 0)
+            foreach (var entry in eligible.Where(e => e.AgeDays >= days)) suggested.Add(entry.Path);
+        if (budgetGiB is > 0 && double.IsFinite(budgetGiB.Value))
+        {
+            var budget = budgetGiB.Value * 1024d * 1024 * 1024;
+            var ordered = eligible.OrderByDescending(e => e.AgeDays).ThenBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+            long total = 0;
+            foreach (var entry in ordered) total = checked(total + entry.SizeBytes!.Value);
+            foreach (var entry in ordered)
+            {
+                if (total <= budget) break;
+                suggested.Add(entry.Path);
+                total -= entry.SizeBytes!.Value;
+            }
+        }
+        foreach (var e in eligible)
+            entries.Add(suggested.Contains(e.Path) ? e with { Candidate = true, Reason = ageLimitDays is int d && e.AgeDays >= d ? $"Older than the {d}-day suggestion limit." : "Suggested by the storage budget." } : e with { Reason = "Within suggestion limits." });
+        entries = entries.OrderByDescending(e => e.Candidate).ThenByDescending(e => e.AgeDays).ThenBy(e => e.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var candidates = entries.Where(e => e.Candidate).ToArray();
+        long? reclaimable = candidates.Any(e => e.SizeBytes is null) ? null : candidates.Aggregate(0L, (sum, e) => checked(sum + e.SizeBytes!.Value));
+        return new CleanupPreview(entries, reclaimable, nowUtc);
+    }
+
+    private static bool IsUnderAnyRoot(string path, IEnumerable<string> roots) => roots.Any(root =>
+        IsUnderRoot(path, root));
+
+    private static bool IsUnderRoot(string path, string root)
+    {
+        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !string.Equals(path, root, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string? TryGetAbsolutePath(string? path)
+    {
+        try { return !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : null; }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { return null; }
+    }
+
 }

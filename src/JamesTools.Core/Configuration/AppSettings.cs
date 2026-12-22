@@ -26,6 +26,8 @@ public sealed class AppSettings
     public bool OrganiseCapturesByGameAndDate { get; set; }
     public bool LowStorageWarningsEnabled { get; set; }
     public double LowStorageThresholdGiB { get; set; } = 10;
+    public int? CleanupSuggestionAgeDays { get; set; }
+    public double? CleanupSuggestionBudgetGiB { get; set; }
 
     public bool VibranceEnabled { get; set; }
     public int DesktopVibrance { get; set; } = 50;
@@ -86,6 +88,8 @@ public sealed class AppSettings
         OrganiseCapturesByGameAndDate = OrganiseCapturesByGameAndDate,
         LowStorageWarningsEnabled = LowStorageWarningsEnabled,
         LowStorageThresholdGiB = LowStorageThresholdGiB,
+        CleanupSuggestionAgeDays = CleanupSuggestionAgeDays,
+        CleanupSuggestionBudgetGiB = CleanupSuggestionBudgetGiB,
         VibranceEnabled = VibranceEnabled,
         DesktopVibrance = DesktopVibrance,
         GameVibrance = GameVibrance,

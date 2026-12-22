@@ -29,6 +29,8 @@ public partial class MainWindow
     private bool _obsPollInProgress;
     private bool _obsCommandInProgress;
     private int _storageRefreshVersion;
+    private int _cleanupRefreshVersion;
+    private CleanupPreview? _cleanupPreview;
 
     private sealed class ObsConnection(int port, string password, bool? rememberPassword = null)
     {
@@ -90,9 +92,84 @@ public partial class MainWindow
             : "Space: unknown — " + (result.Reason ?? "unavailable");
     }
 
-    private static string FormatStorageBytes(long bytes) => $"{bytes / 1073741824d:0.0} GiB";
+    private static string FormatStorageBytes(long bytes) => bytes switch
+    {
+        >= 1073741824 => $"{bytes / 1073741824d:0.##} GiB",
+        >= 1048576 => $"{bytes / 1048576d:0.##} MiB",
+        >= 1024 => $"{bytes / 1024d:0.##} KiB",
+        _ => $"{bytes} bytes"
+    };
+
+    private async void RefreshCleanupPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_cleanupBusy) await RefreshCleanupPreviewAsync();
+    }
+
+    private async Task RefreshCleanupPreviewAsync()
+    {
+        if (_exiting) return;
+        if (_sessionStore is null) { CleanupPreviewSummary.Text = "Session history is unavailable."; return; }
+        var version = ++_cleanupRefreshVersion;
+        _cleanupPreview = null;
+        CleanupPreviewGrid.ItemsSource = null;
+        try
+        {
+            var sessions = _sessionStore.Snapshot();
+            var roots = RecordingRoots(_settings);
+            var now = DateTime.UtcNow;
+            var ageDays = _settings.CleanupSuggestionAgeDays;
+            var budget = _settings.CleanupSuggestionBudgetGiB;
+            CleanupPreviewSummary.Text = "Scanning referenced media metadata…";
+            var preview = await Task.Run(() => CleanupPreviewBuilder.Build(sessions, roots, now, ageDays, budget));
+            if (_exiting || version != _cleanupRefreshVersion) return;
+            _cleanupPreview = preview;
+            CleanupPreviewGrid.ItemsSource = preview.Entries.OrderByDescending(e => e.SizeBytes).Select(e => new CleanupPreviewRow(e)).ToArray();
+            var reclaimable = preview.PotentialReclaimableBytes is long size ? FormatStorageBytes(size) : "unknown";
+            CleanupPreviewSummary.Text = $"{preview.Entries.Count} referenced media file(s) · {FormatStorageBytes(preview.KnownMediaBytes)} known size · {preview.UnknownSizeCount} unknown size(s). " +
+                $"Available for deletion: {FormatStorageBytes(preview.DeletableBytes)} · {preview.Entries.Count(e => e.Candidate)} suggestion(s): {reclaimable}.";
+            UpdateCleanupControls();
+        }
+        catch (Exception ex)
+        {
+            if (!_exiting && version == _cleanupRefreshVersion)
+                CleanupPreviewSummary.Text = "Couldn't refresh cleanup suggestions: " + ex.Message;
+        }
+        finally { if (!_exiting) UpdateCleanupControls(); }
+    }
+
+    private static IReadOnlyList<string> RecordingRoots(AppSettings settings) => settings.Games
+        .Select(game => EffectiveGameOptionsResolver.Resolve(settings, game).RecordingDirectory)
+        .Append(settings.RecordingDirectory).Where(path => !string.IsNullOrWhiteSpace(path))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private void ExportCleanupPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cleanupPreview is null) { CleanupPreviewSummary.Text = "Refresh the preview before exporting it."; return; }
+        var picker = new Microsoft.Win32.SaveFileDialog { Title = "Export cleanup suggestions", Filter = "Text file (*.txt)|*.txt", FileName = "MehTools-cleanup-preview.txt" };
+        if (picker.ShowDialog(this) != true) return;
+        try { File.WriteAllText(picker.FileName, _cleanupPreview.ToText(), new System.Text.UTF8Encoding(false)); CleanupPreviewSummary.Text = "Preview exported. No recordings were changed."; }
+        catch (Exception ex) { CleanupPreviewSummary.Text = "Couldn't export preview: " + ex.Message; }
+    }
+
+    private void OpenCleanupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (CleanupPreviewGrid.SelectedItem is not CleanupPreviewRow row) return;
+        var folder = Path.GetDirectoryName(row.Path);
+        if (folder is null || !Directory.Exists(folder)) { CleanupPreviewSummary.Text = "The containing folder is unavailable."; return; }
+        try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
+        catch (Exception ex) { CleanupPreviewSummary.Text = "Couldn't open folder: " + ex.Message; }
+    }
 
     private sealed record RecordingStorageTargetOption(GameRule? Game, string Label);
+    private sealed record CleanupPreviewRow(CleanupPreviewEntry Entry)
+    {
+        public string Path => Entry.Path;
+        public string Game => Entry.GameName ?? "Unassigned";
+        public int? AgeDays => Entry.AgeDays;
+        public string SizeLabel => Entry.SizeBytes is long size ? FormatStorageBytes(size) : "unknown";
+        public string Reason => Entry.Reason;
+        public string Status => Entry.Candidate ? "Suggested" : Entry.CanDelete ? "Available" : "Protected / excluded";
+    }
 
     private async void ObsConnect_Click(object sender, RoutedEventArgs e)
     {

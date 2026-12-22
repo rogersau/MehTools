@@ -26,6 +26,10 @@ public static class SettingsValidation
         if (settings.ReplayBufferSeconds is < 15 or > 600) errors.Add("Replay buffer length must be between 15 and 600 seconds.");
         if (!double.IsFinite(settings.LowStorageThresholdGiB) || settings.LowStorageThresholdGiB is < 0 or > 1024 * 1024)
             errors.Add("Low-space threshold must be between 0 and 1,048,576 GiB.");
+        if (settings.CleanupSuggestionAgeDays is int age && age is < 1 or > 36500)
+            errors.Add("Cleanup suggestion age must be between 1 and 36,500 days.");
+        if (settings.CleanupSuggestionBudgetGiB is double budget && (!double.IsFinite(budget) || budget <= 0 || budget > 1024 * 1024))
+            errors.Add("Cleanup storage budget must be between 0 and 1,048,576 GiB.");
         if (settings.ObsWebSocketPort is < 1 or > 65535) errors.Add("OBS WebSocket port must be between 1 and 65535.");
         var hotkeys = new[] { ("Save clip", settings.SaveClipHotkey), ("Stutter marker", settings.StutterMarkerHotkey) };
         foreach (var (label, hotkey) in hotkeys)
