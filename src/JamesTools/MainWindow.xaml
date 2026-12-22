@@ -264,7 +264,7 @@
                                             DataContext="{Binding SelectedItem, ElementName=GameGrid}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                             <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,14,0">
                                                 <TextBlock Text="How to match this game" FontWeight="SemiBold"/>
                                                 <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding MatchMode, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" Margin="0,6,0,0">
@@ -311,7 +311,15 @@
                                                 <TextBlock Text="Recording folder override" FontWeight="SemiBold"/>
                                                 <TextBox Text="{Binding RecordingDirectory, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" TextChanged="GameOverrideChanged" Margin="0,6,0,0" ToolTip="Blank uses global recording folder."/>
                                             </StackPanel>
-                                            <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,14,0,0">
+                                            <StackPanel Grid.Row="4" Grid.Column="0" Margin="0,14,14,0">
+                                                <TextBlock Text="Steam AppID (optional)" FontWeight="SemiBold"/>
+                                                <TextBox Width="140" HorizontalAlignment="Left" Margin="0,6,0,0" MaxLength="10"
+                                                         Text="{Binding SteamAppId, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}"
+                                                         PreviewTextInput="WholeNumber_PreviewTextInput" DataObject.Pasting="WholeNumber_Pasting"
+                                                         TextChanged="GameOverrideChanged"
+                                                         ToolTip="Explicit Steam AppID for Steam Highlights Importer (e.g. 1867240 for WARDOGS). Blank auto-maps from Steam manifests."/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,14,0,0">
                                                 <TextBlock x:Name="EffectiveOptionsSummary" Text="Select a game to preview resolved values." TextWrapping="Wrap" Style="{StaticResource Hint}"/>
                                             </StackPanel>
                                         </Grid>
@@ -349,11 +357,19 @@
                                                      PreviewTextInput="WholeNumber_PreviewTextInput" DataObject.Pasting="WholeNumber_Pasting"
                                                      Text="{Binding SteamHighlights.BeforeSeconds, UpdateSourceTrigger=PropertyChanged}"/>
                                             <TextBlock Text="Seconds after" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                            <TextBox x:Name="SteamAfterBox" Width="52" MaxLength="2"
+                                            <TextBox x:Name="SteamAfterBox" Width="52" MaxLength="2" Margin="0,0,16,0"
                                                      AutomationProperties.Name="Seconds after each Steam event"
                                                      PreviewTextInput="WholeNumber_PreviewTextInput" DataObject.Pasting="WholeNumber_Pasting"
                                                      Text="{Binding SteamHighlights.AfterSeconds, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <TextBlock Text="Merge gap (s)" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                            <TextBox x:Name="SteamMergeGapBox" Width="52" MaxLength="2"
+                                                     AutomationProperties.Name="Merge gap seconds between nearby Steam highlight windows"
+                                                     PreviewTextInput="WholeNumber_PreviewTextInput" DataObject.Pasting="WholeNumber_Pasting"
+                                                     ToolTip="0–60 seconds. Nearby highlight windows within this gap merge into one clip."
+                                                     Text="{Binding SteamHighlights.MergeGapSeconds, UpdateSourceTrigger=PropertyChanged}"/>
                                         </WrapPanel>
+                                        <CheckBox x:Name="SteamWriteManifestBox" Content="Write verified clip manifest (.manifest.json) alongside exported clips"
+                                                  IsChecked="{Binding SteamHighlights.WriteClipManifest}" Margin="0,8,0,0"/>
                                         <TextBlock Text="Event types for automatic highlights" FontWeight="SemiBold" Margin="0,10,0,4"/>
                                         <WrapPanel>
                                             <CheckBox x:Name="SteamAutoKills" Content="Kills" IsChecked="{Binding SteamHighlights.IncludeKills}" Margin="0,0,12,0"/>

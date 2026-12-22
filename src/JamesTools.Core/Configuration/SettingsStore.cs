@@ -68,6 +68,7 @@ public sealed class SettingsStore
         {
             game.Name ??= "";
             game.ExecutablePath ??= "";
+            if (game.SteamAppId is 0 or > uint.MaxValue) game.SteamAppId = null;
             game.MatchMode = string.IsNullOrWhiteSpace(game.MatchMode) ? "path" : game.MatchMode;
             game.RecordingDirectory = string.IsNullOrWhiteSpace(game.RecordingDirectory) ? null : game.RecordingDirectory.Trim();
             if (game.CaptureMode is CaptureMode mode && !Enum.IsDefined(mode))

@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace JamesTools.Core.Platform;
 
-public sealed record SteamGame(string Name, string RootDirectory);
+public sealed record SteamGame(string Name, string RootDirectory, ulong? AppId = null);
 
 public static class SteamGameDetector
 {
@@ -46,23 +46,48 @@ public static class SteamGameDetector
         var games = new Dictionary<string, SteamGame>(StringComparer.OrdinalIgnoreCase);
         foreach (var library in libraries)
         {
-            var steamApps = Path.Combine(library, "steamapps");
-            try
-            {
-                foreach (var manifest in Directory.EnumerateFiles(steamApps, "appmanifest_*.acf"))
-                {
-                    var game = ReadManifest(manifest, steamApps);
-                    if (game is not null)
-                        games.TryAdd(game.RootDirectory, game);
-                }
-            }
-            catch (Exception ex) when (IsFileError(ex))
-            {
-                // Libraries can be disconnected while Steam is running.
-            }
+            foreach (var game in DiscoverLibrary(library))
+                games.TryAdd(game.RootDirectory, game);
         }
 
         return games.Values.OrderBy(game => game.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public static IReadOnlyList<SteamGame> DiscoverFromLibraries(IEnumerable<string> libraryRoots)
+    {
+        ArgumentNullException.ThrowIfNull(libraryRoots);
+        var games = new Dictionary<string, SteamGame>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in libraryRoots)
+        {
+            if (!TryNormalizePath(root, out var normalized))
+                continue;
+            foreach (var game in DiscoverLibrary(normalized))
+                games.TryAdd(game.RootDirectory, game);
+        }
+        return games.Values.OrderBy(game => game.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static IEnumerable<SteamGame> DiscoverLibrary(string library)
+    {
+        var steamApps = Path.Combine(library, "steamapps");
+        string[] manifests;
+        try
+        {
+            if (!Directory.Exists(steamApps))
+                yield break;
+            manifests = Directory.EnumerateFiles(steamApps, "appmanifest_*.acf").ToArray();
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            // Libraries can be disconnected while Steam is running.
+            yield break;
+        }
+        foreach (var manifest in manifests)
+        {
+            var game = ReadManifest(manifest, steamApps);
+            if (game is not null)
+                yield return game;
+        }
     }
 
     public static IReadOnlyList<SteamGame> FindRunning(IReadOnlyList<SteamGame> catalog, IReadOnlyList<RunningProcess> processes)
@@ -180,8 +205,20 @@ public static class SteamGameDetector
             var name = GetValue(state, "name");
             var installDir = GetValue(state, "installdir");
             var flagsText = GetValue(state, "StateFlags");
+            var appIdText = GetValue(state, "appid");
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(installDir) || NonGameName.IsMatch(name))
                 return null;
+            ulong? fileAppId = TryParseManifestFileAppId(manifest);
+            ulong? stateAppId = null;
+            if (!string.IsNullOrWhiteSpace(appIdText))
+            {
+                if (!ulong.TryParse(appIdText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed is 0 or > uint.MaxValue)
+                    return null;
+                stateAppId = parsed;
+            }
+            if (stateAppId is not null && fileAppId is not null && stateAppId != fileAppId)
+                return null;
+            var appId = stateAppId ?? fileAppId;
             // Steam marks installed apps with bit 4. Older manifests can omit the field.
             if (flagsText is not null && uint.TryParse(flagsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var flags) && (flags & 4) == 0)
                 return null;
@@ -191,13 +228,23 @@ public static class SteamGameDetector
             var path = Path.GetFullPath(Path.Combine(common, installDir));
             if (!IsChildPath(path, common) || !Directory.Exists(path))
                 return null;
-            return new SteamGame(name, path);
+            return new SteamGame(name, path, appId);
         }
         catch (Exception ex) when (IsFileError(ex) || ex is FormatException)
         {
             // A partially written or inaccessible manifest should not hide other games.
             return null;
         }
+    }
+
+    private static ulong? TryParseManifestFileAppId(string manifestPath)
+    {
+        var fileName = Path.GetFileNameWithoutExtension(manifestPath);
+        const string prefix = "appmanifest_";
+        if (!fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return ulong.TryParse(fileName[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId is > 0 and <= uint.MaxValue
+            ? appId : null;
     }
 
     private static string? GetValue(List<Vdf.Entry>? entries, string key) =>

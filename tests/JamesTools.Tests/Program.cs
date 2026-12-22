@@ -15,6 +15,11 @@ if (args.Contains("--investigation-tests"))
     Console.WriteLine("PASS all investigation deterministic test groups"); return 0;
 }
 if (args.Contains("--media-integration")) await MediaTests.Integration();
+if (args.Contains("--steam-importer-integration"))
+{
+    await SteamHighlightsImporterTests.RunRealFfmpegIntegration();
+    return 0;
+}
 if (args is ["--steam-wardogs-smoke", var recordingRoot, var toolsFolder])
 {
     await SteamWardogsTests.Smoke(recordingRoot, toolsFolder);
@@ -43,6 +48,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("diagnostic independent NVML sensors, transient failures and recovery", AdvancedDiagnosticTests.SensorFailures),
     ("diagnostic comparisons, exposure, cautious wording and legacy reports", AdvancedDiagnosticTests.Comparisons),
     ("Steam WARDOGS timeline links, retained fragments, and verified export", SteamWardogsTests.Run),
+    ("experimental Steam highlights importer (AppID mapping, MPD planner, stream-copy manifest)", SteamHighlightsImporterTests.Run),
     ("network diagnostics fake collectors, summaries, retention and validation", NetworkProbeTests.Run),
     ("media parsing, ranges, arguments and settings", MediaTests.Run),
     ("settings round trip and snapshot isolation", Tests.SettingsRoundTrip),

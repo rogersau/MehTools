@@ -22,6 +22,14 @@ The MP4 keeps the original stream formats when they match. If Steam changed form
 
 This view reads events emitted by WARDOGS, including kills, assists, deaths and revives, when they appear on Steam’s timeline. It does not scan frames or invent events Steam didn’t record. Refresh after playing to see newly written timelines. Steam’s rolling recordings can expire. Events with no uniquely matched footage stay visible but cannot be clipped. Export rechecks the underlying footage and leaves Steam’s files untouched.
 
+## Experimental multi-game Steam Highlights Importer
+
+In addition to WARDOGS automatic montages, Meh Tools includes an experimental read-only **Steam Highlights Importer** (`SteamAppIdMapper`, `SteamTimelineReader`, `SteamMpdManifest`, `SteamHighlightPlanner`, `SteamHighlightExporter`, `SteamClipManifest`):
+
+- **Explicit AppID mapping**: Steam installs parsed from `appmanifest_*.acf` now carry their Steam AppID (`SteamGame.AppId` / `LibraryGame.SteamAppId`), and individual game rules accept an optional explicit **Steam AppID** override under **Games → Per-game overrides**. Timelines are matched strictly by AppID, timeline ID, and recorded date rather than display names or modification times.
+- **Timeline/MPD window planner**: Reads `gamerecording.pb` spans (including multi-recording timelines and rolling-buffer trim offsets) and `session.mpd` fragment manifests (`SegmentTemplate` and `SegmentTimeline`), deduplicates markers, applies configurable pre/post padding and optional **Merge gap (s)**, clamps to retained contiguous footage, and explicitly reports skipped markers and reasons.
+- **FFmpeg stream-copy exporter + verified clip manifest**: Exports merged windows via FFmpeg stream copy (`-c copy -movflags +faststart`), verifies video/audio streams, duration, and marker offsets via `ffprobe`, computes SHA-256 integrity hashes, and writes a verified `.manifest.json` alongside each exported clip (plus an `*-import-manifest.json` batch summary when exporting multiple clips via **Export clips + manifest…**).
+
 ## Compatibility
 
 Meh Tools reads Steam’s local WARDOGS timeline JSON, the recording spans in `gamerecording.pb`, and the corresponding background recording fragments. It uses the retained span for coverage and the original recording start for event-to-video offsets. The local files are a Steam client format, not a supported cross-app Steamworks API. If Steam changes the layout or the app cannot verify an event’s footage, you can still export an MP4 in Steam and attach it manually. [Valve Game Recording FAQ](https://help.steampowered.com/en/faqs/view/23B7-49AD-4A28-9590), [tracked Steam client field definitions](https://github.com/SteamTracking/Protobufs/blob/master/steam/webuimessages_gamerecordingfiles.proto).

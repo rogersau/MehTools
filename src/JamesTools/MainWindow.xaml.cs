@@ -406,7 +406,8 @@ public partial class MainWindow : Window
         }
         var options = EffectiveGameOptionsResolver.Resolve(_settings, game);
         var powerName = GamePowerPlanOptions.FirstOrDefault(option => option.Id == options.PowerPlanId)?.Name ?? options.PowerPlanId.ToString();
-        EffectiveOptionsSummary.Text = $"Effective: {options.CaptureMode} · folder: {options.RecordingDirectory} · replay: {options.ReplayBufferSeconds}s · stop delay: {options.RecordingStopDelaySeconds}s · vibrance: {options.VibrancePercent}% · power: {powerName}";
+        var steamSuffix = game.SteamAppId is ulong appId ? $" · Steam AppID: {appId}" : "";
+        EffectiveOptionsSummary.Text = $"Effective: {options.CaptureMode} · folder: {options.RecordingDirectory} · replay: {options.ReplayBufferSeconds}s · stop delay: {options.RecordingStopDelaySeconds}s · vibrance: {options.VibrancePercent}% · power: {powerName}{steamSuffix}";
     }
 
     private bool TryApplyPendingSettings(out string problem, bool validateSetup = true, bool revealInvalid = true)
@@ -431,6 +432,7 @@ public partial class MainWindow : Window
         if (!TryReadWholeNumber(ReplayBufferSecondsBox, "the replay buffer length", 15, 600, out var replayBufferSeconds, out problem, revealInvalid)) return false;
         if (!TryReadWholeNumber(SteamBeforeBox, "the Steam seconds before each event", 0, SteamHighlightSettings.MaxPaddingSeconds, out var steamBefore, out problem, revealInvalid)) return false;
         if (!TryReadWholeNumber(SteamAfterBox, "the Steam seconds after each event", 0, SteamHighlightSettings.MaxPaddingSeconds, out var steamAfter, out problem, revealInvalid)) return false;
+        if (!TryReadWholeNumber(SteamMergeGapBox, "the Steam highlight merge gap", 0, SteamHighlightSettings.MaxMergeGapSeconds, out var steamMergeGap, out problem, revealInvalid)) return false;
         if (!SteamHighlightSettings.ValidPadding(steamBefore, steamAfter))
         {
             if (revealInvalid) RevealEditor(SteamAfterBox);
@@ -439,6 +441,7 @@ public partial class MainWindow : Window
         }
         _settings.SteamHighlights.BeforeSeconds = steamBefore;
         _settings.SteamHighlights.AfterSeconds = steamAfter;
+        _settings.SteamHighlights.MergeGapSeconds = steamMergeGap;
         if (!TryReadWholeNumber(PollSecondsBox, "the check interval", 2, 30, out var poll, out problem, revealInvalid)) return false;
         _settings.RecordingStopDelaySeconds = stopDelay;
         _settings.ReplayBufferSeconds = replayBufferSeconds;
@@ -648,7 +651,7 @@ public partial class MainWindow : Window
                 foreach (var game in running)
                 {
                     var proc = processes.FirstOrDefault(p => p.FullPath is not null && p.FullPath.StartsWith(game.RootDirectory, StringComparison.OrdinalIgnoreCase));
-                    if (proc?.FullPath is { } path && !knownGames.Contains(path)) list.Add(new RunningGameChoice(game.Name + " (" + game.Source + ")", path));
+                    if (proc?.FullPath is { } path && !knownGames.Contains(path)) list.Add(new RunningGameChoice(game.Name + " (" + game.Source + ")", path, game.SteamAppId));
                 }
                 return list.DistinctBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
                     .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -686,25 +689,25 @@ public partial class MainWindow : Window
             browse.Click += (_, _) => { browseRequested = true; dialog.Close(); };
             dialog.Content = layout;
             if (dialog.ShowDialog() == true && list.SelectedItem is RunningGameChoice selected)
-                AddGame(selected.Name, selected.Path);
+                AddGame(selected.Name, selected.Path, selected.SteamAppId);
             else if (browseRequested) BrowseForGame();
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Couldn't find open games", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { if (button is not null) button.IsEnabled = true; }
     }
 
-    private void AddGame(string name, string path)
+    private void AddGame(string name, string path, ulong? steamAppId = null)
     {
         if (_settings.Games.Any(g => string.Equals(g.ExecutablePath, path, StringComparison.OrdinalIgnoreCase)))
         {
             MessageBox.Show(this, "That game is already in the list.", "Already added", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        _settings.Games.Add(new GameRule { Name = name, ExecutablePath = path });
+        _settings.Games.Add(new GameRule { Name = name, ExecutablePath = path, SteamAppId = steamAppId });
         ScheduleAutoSave();
     }
 
-    private sealed record RunningGameChoice(string Name, string Path)
+    private sealed record RunningGameChoice(string Name, string Path, ulong? SteamAppId = null)
     {
         public override string ToString() => $"{Name}  —  {System.IO.Path.GetFileName(Path)}    {Path}";
     }

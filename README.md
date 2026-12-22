@@ -10,8 +10,8 @@ A fast, lightweight Windows 10/11 gaming companion that runs quietly in your tra
   Automatically launches your existing OBS Studio installation in **Recording**, **Replay Buffer**, or **Both** modes when a configured game starts, targets its window in your Game Capture source, optionally organizes captures by game and date, and closes OBS cleanly when you stop playing. Includes live OBS WebSocket controls and a global **Save clip** hotkey (`Ctrl+Alt+F10`).
 - **Recording Space Management & Guarded Cleanup**
   Review disk usage for recordings referenced by Sessions under **Recording → Manage recording space**, sort numerically by size, optionally preview age/budget cleanup suggestions, and explicitly delete selected recordings with confirmation and Windows handle/identity verification. Favourites, clips, incomplete sessions, reports, read-only files, links, and files outside configured roots are protected.
-- **Steam Game Recording Highlights**
-  Reads native Steam Game Recording event timelines (kills, assists, revives, etc.) to review events and export a clean MP4 highlight montage automatically after a session ends or on demand — no OBS or OCR required.
+- **Steam Game Recording Highlights & Experimental Importer**
+  Reads native Steam Game Recording timelines across mapped Steam AppIDs (including WARDOGS kills, assists, revives, and general Steam events), plans padded/merged windows against retained `session.mpd` footage, and exports verified FFmpeg stream-copied MP4 clips with SHA-256 `.manifest.json` provenance — or builds a clean WARDOGS highlight montage automatically after a session ends. No OBS or OCR required.
 - **NVIDIA Digital Vibrance**
   Boosts Digital Vibrance in game and restores your desktop level on exit, with per-game strength overrides, display targeting (**All displays**, **Selected display**, or **Game window display**), optional HDR auto-pause, and focus-only mode.
 - **Windows Power Plans**

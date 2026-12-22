@@ -157,9 +157,11 @@ internal static class SteamWardogsUiTests
             string Count() => Ui<TextBlock>("SelectedEventCount").Text;
             var table = Ui<DataGrid>("EventsTable");
             var filter = Ui<ComboBox>("FilterBox");
+            var gameBox = Ui<ComboBox>("GameBox");
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (table.Items.Count != 3) await Task.Delay(20, deadline.Token);
-            Check(Count().StartsWith("2 checked") && Ui<Button>("MontageButton").IsEnabled,
+            Check(gameBox.Items.Count == 2, "Steam game/AppID filter did not list All games and discovered AppID");
+            Check(Count().StartsWith("2 checked") && Ui<Button>("MontageButton").IsEnabled && Ui<Button>("ImportClipsButton").IsEnabled,
                 "historical review did not select the two available events by default");
             filter.SelectedIndex = 1;
             Click("UseShownEventsButton");

@@ -40,7 +40,9 @@ public partial class MainWindow
         }
         var preferences = _appliedSettings.SteamHighlights.Copy();
         steamWardogsWindow = new(() => _appliedSettings.MediaToolsFolder,
-            () => FindSteamRecordingFolder(preferences), preferences, session, AttachReviewedSteamMontage) { Owner = this };
+            () => FindSteamRecordingFolder(preferences), preferences, session, AttachReviewedSteamMontage,
+            () => _appliedSettings.Games.Select(g => g.Copy()).ToArray(),
+            () => SteamGameDetector.Discover()) { Owner = this };
         steamWardogsWindow.Closed += (_, _) => steamWardogsWindow = null;
         steamWardogsWindow.Show();
     }

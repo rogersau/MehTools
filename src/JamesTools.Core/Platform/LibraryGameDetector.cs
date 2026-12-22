@@ -3,14 +3,14 @@ using Microsoft.Win32;
 
 namespace JamesTools.Core.Platform;
 
-public sealed record LibraryGame(string Name, string RootDirectory, string Source);
+public sealed record LibraryGame(string Name, string RootDirectory, string Source, ulong? SteamAppId = null);
 
 public static class LibraryGameDetector
 {
     public static IReadOnlyList<LibraryGame> Discover(AppDetectionOptions options)
     {
         var games = new Dictionary<string, LibraryGame>(StringComparer.OrdinalIgnoreCase);
-        if (options.Steam) Add(games, SteamGameDetector.Discover().Select(g => new LibraryGame(g.Name, g.RootDirectory, "Steam")));
+        if (options.Steam) Add(games, SteamGameDetector.Discover().Select(g => new LibraryGame(g.Name, g.RootDirectory, "Steam", g.AppId)));
         if (options.Epic) Add(games, DiscoverEpic());
         if (options.Gog) Add(games, DiscoverGog());
         if (options.Ea) Add(games, DiscoverEa());

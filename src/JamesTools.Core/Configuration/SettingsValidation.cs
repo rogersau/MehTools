@@ -8,6 +8,8 @@ public static class SettingsValidation
         try { settings.Diagnostics.Validate(); } catch (ArgumentException ex) { errors.Add(ex.Message); }
         if (settings.SteamHighlights is not { } steam || !SteamHighlightSettings.ValidPadding(steam.BeforeSeconds, steam.AfterSeconds))
             errors.Add("Steam highlights need 0–60 seconds before and after each event, with at least one side above zero.");
+        if (settings.SteamHighlights is { } steamGap && !SteamHighlightSettings.ValidMergeGap(steamGap.MergeGapSeconds))
+            errors.Add("Steam highlight merge gap must be between 0 and 60 seconds.");
         if (settings.SteamHighlights is { } steamFolders)
         {
             if (steamFolders.IncludedCategories == 0 && settings.Games.Any(steamFolders.AutoExportFor))
@@ -72,6 +74,8 @@ public static class SettingsValidation
                 errors.Add($"{label}: wait time before stopping must be between 0 and 120 seconds.");
             if (game.ReplayBufferSeconds is int replay && replay is < 15 or > 600)
                 errors.Add($"{label}: replay buffer length must be between 15 and 600 seconds.");
+            if (game.SteamAppId is ulong appId && (appId == 0 || appId > uint.MaxValue))
+                errors.Add($"{label}: Steam AppID must be between 1 and {uint.MaxValue}.");
             if (settings.RecordingEnabled && game.Record)
             {
                 var effective = EffectiveGameOptionsResolver.Resolve(settings, game);

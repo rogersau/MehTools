@@ -120,6 +120,8 @@ public sealed class GameRule
 {
     public string Name { get; set; } = "";
     public string ExecutablePath { get; set; } = "";
+    /// <summary>Optional explicit Steam AppID for Steam Highlights Importer mapping.</summary>
+    public ulong? SteamAppId { get; set; }
     public bool Record { get; set; } = true;
     /// <summary>Null preserves the legacy Steam highlight setting for WARDOGS.</summary>
     public bool? SteamAutoHighlights { get; set; }
@@ -141,6 +143,7 @@ public sealed class GameRule
     {
         Name = Name,
         ExecutablePath = ExecutablePath,
+        SteamAppId = SteamAppId,
         Record = Record,
         SteamAutoHighlights = SteamAutoHighlights,
         CaptureMode = CaptureMode,
